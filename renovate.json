@@ -100,5 +100,6 @@
   "schedule": [
     "before 6am"
   ],
-  "timezone": "Europe/Rome"
+  "timezone": "Europe/Rome",
+  "rebaseWhen": "behind-base-branch"
 }
