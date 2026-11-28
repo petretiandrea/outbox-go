@@ -1,0 +1,28 @@
+name: CI gate
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+  actions: read
+
+concurrency:
+  group: ci-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci-gate:
+    name: ci-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: wechuli/allcheckspassed@v2.6.0
+        with:
+          commit_sha: ${{ github.event.pull_request.head.sha }}
+          treat_skipped_as_passed: "true"
+          ignore_superseded_runs: "true"
+          delay: "1"
+          polling_interval: "1"
