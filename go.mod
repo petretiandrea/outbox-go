@@ -9,7 +9,7 @@ require (
 	github.com/knadh/koanf/providers/confmap v1.0.1
 	github.com/knadh/koanf/providers/env v1.1.0
 	github.com/knadh/koanf/v2 v2.4.1
-	github.com/petretiandrea/outbox-go/pkg/outbox v0.0.0
+	github.com/petretiandrea/outbox-go/pkg/outbox v1.9.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/segmentio/kafka-go v0.4.51
 	github.com/spf13/cobra v1.10.2
