@@ -78,7 +78,7 @@ jobs:
 
       - name: Semantic release dry run
         id: semantic
-        uses: cycjimmy/semantic-release-action@v4
+        uses: cycjimmy/semantic-release-action@v8.1.4
         with:
           dry_run: true
           extra_plugins: |
@@ -157,7 +157,7 @@ jobs:
 
       - name: Semantic release
         id: semantic-release
-        uses: cycjimmy/semantic-release-action@v4
+        uses: cycjimmy/semantic-release-action@v8.1.4
         with:
           extra_plugins: |
             @semantic-release/commit-analyzer
