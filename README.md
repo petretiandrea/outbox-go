@@ -155,7 +155,16 @@ ORDER BY dead_lettered_at;
 
 #### Replaying dead-lettered messages
 
-After fixing the cause (for example configuring the missing channel), move the rows back to the outbox in one statement:
+After fixing the cause (for example configuring the missing channel), use the `dlq` command. It reads the database from the same config file as `run` (`--config`, `--env-prefix`), so in a container it can be run next to the forwarder:
+
+```sh
+outbox dlq list [--channel X] [--id Y] [--limit N]
+outbox dlq replay --channel X --dry-run     # preview
+outbox dlq replay --channel X               # or --id Y (repeatable) or --all
+outbox dlq purge  --id Y                    # permanently delete
+```
+
+`replay` and `purge` refuse to run without `--id`, `--channel` or `--all`. `replay` moves the rows back to `outbox_messages` with `attempts` reset, in one transaction; a row whose id is already in the outbox is only removed from the DLQ. The same can be done by hand with a single statement:
 
 ```sql
 WITH replay AS (
