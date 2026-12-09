@@ -3,6 +3,12 @@ package config
 type ServiceConfig struct {
 	Source   SourceConfig    `koanf:"source" yaml:"source" json:"source"`
 	Channels []ChannelConfig `koanf:"channels" yaml:"channels" json:"channels"`
+	Metrics  MetricsConfig   `koanf:"metrics" yaml:"metrics" json:"metrics"`
+}
+
+// MetricsConfig controls the Prometheus endpoint. It is disabled when Address is empty.
+type MetricsConfig struct {
+	Address string `koanf:"address" yaml:"address" json:"address"`
 }
 
 type SourceConfig struct {

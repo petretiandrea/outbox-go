@@ -25,7 +25,20 @@ type FactoryConfig struct {
 	InitializeSchema bool   `koanf:"initialize_schema" yaml:"initialize_schema" json:"initialize_schema"`
 }
 
+// BuildSourceFromConfig builds a source that reports metrics as log lines.
 func BuildSourceFromConfig(sourceConfig config.SourceConfig) (domain.Source, error) {
+	return NewSourceBuilder(NewLogMetrics(nil))(sourceConfig)
+}
+
+// NewSourceBuilder returns a builder that reports dead letters and table
+// statistics to metrics.
+func NewSourceBuilder(metrics Metrics) func(config.SourceConfig) (domain.Source, error) {
+	return func(sourceConfig config.SourceConfig) (domain.Source, error) {
+		return buildSource(sourceConfig, metrics)
+	}
+}
+
+func buildSource(sourceConfig config.SourceConfig, metrics Metrics) (domain.Source, error) {
 	if len(sourceConfig.Data) == 0 {
 		return nil, errors.New("postgres source data is required")
 	}
@@ -35,7 +48,7 @@ func BuildSourceFromConfig(sourceConfig config.SourceConfig) (domain.Source, err
 		return nil, err
 	}
 
-	sourceConfigData, dsn, err := factoryConfig.toSourceConfig()
+	sourceConfigData, dsn, err := factoryConfig.toSourceConfig(metrics)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +74,7 @@ func BuildSourceFromConfig(sourceConfig config.SourceConfig) (domain.Source, err
 	return source, nil
 }
 
-func (c FactoryConfig) toSourceConfig() (SourceConfig, string, error) {
+func (c FactoryConfig) toSourceConfig(metrics Metrics) (SourceConfig, string, error) {
 	if c.DSN == "" {
 		return SourceConfig{}, "", errors.New("postgres source dsn is required")
 	}
@@ -102,7 +115,7 @@ func (c FactoryConfig) toSourceConfig() (SourceConfig, string, error) {
 		PollInterval:    pollInterval,
 		ClaimLease:      claimLease,
 		ClaimOwner:      c.ClaimOwner,
-		Metrics:         NewLogMetrics(nil),
+		Metrics:         metrics,
 	}, c.DSN, nil
 }
 

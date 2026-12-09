@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"os/signal"
 	"syscall"
 
@@ -9,6 +11,7 @@ import (
 
 	"github.com/petretiandrea/outbox-go/internal/bootstrap"
 	"github.com/petretiandrea/outbox-go/internal/config"
+	"github.com/petretiandrea/outbox-go/internal/telemetry"
 )
 
 func newRunCommand() *cobra.Command {
@@ -27,11 +30,16 @@ func newRunCommand() *cobra.Command {
 				return err
 			}
 
-			runtime, err := bootstrap.NewRuntimeWithFactories(
-				cfg,
-				bootstrap.NewDefaultSourceFactory(),
-				bootstrap.NewDefaultPublisherFactory(),
-			)
+			sources := bootstrap.NewDefaultSourceFactory()
+			publishers := bootstrap.NewDefaultPublisherFactory()
+			var metrics *telemetry.Metrics
+			if cfg.Metrics.Address != "" {
+				metrics = telemetry.New()
+				sources = bootstrap.NewSourceFactoryWithMetrics(metrics)
+				publishers = publishers.WithInstrumentation(metrics.Instrument)
+			}
+
+			runtime, err := bootstrap.NewRuntimeWithFactories(cfg, sources, publishers)
 			if err != nil {
 				return err
 			}
@@ -39,6 +47,17 @@ func newRunCommand() *cobra.Command {
 
 			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
+
+			if metrics != nil {
+				serveCtx, cancelServe := context.WithCancel(ctx)
+				defer cancelServe()
+				go func() {
+					if err := metrics.Serve(serveCtx, cfg.Metrics.Address); err != nil {
+						slog.Error("metrics server stopped", "error", err)
+					}
+				}()
+				fmt.Fprintf(cmd.OutOrStdout(), "serving metrics on %s\n", cfg.Metrics.Address)
+			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "starting outbox forwarder with %d channel publisher(s)\n", len(cfg.Channels))
 

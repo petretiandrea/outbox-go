@@ -147,3 +147,83 @@ func (f *fakeChannel) PublishWithContext(_ context.Context, _ string, _ string, 
 }
 
 func (f *fakeChannel) Close() error { return nil }
+
+func TestPublisherReconnectsAfterConnectionLoss(t *testing.T) {
+	t.Parallel()
+
+	broken := newFakeChannel()
+	broken.publishErr = amqp.ErrClosed
+	healthy := newFakeChannel()
+	healthy.confirms <- amqp.Confirmation{Ack: true}
+
+	sessions := []*fakeChannel{healthy}
+	dials := 0
+	publisher := testPublisher(broken)
+	publisher.dial = func() (*session, error) {
+		dials++
+		ch := sessions[0]
+		return &session{connection: fakeConnection{}, channel: ch, confirms: ch.confirms, returns: ch.returns}, nil
+	}
+
+	if err := publisher.Publish(context.Background(), testMessage()); !errors.Is(err, amqp.ErrClosed) {
+		t.Fatalf("first Publish() error = %v, want amqp.ErrClosed", err)
+	}
+	if err := publisher.Publish(context.Background(), testMessage()); err != nil {
+		t.Fatalf("second Publish() error = %v, want success after reconnect", err)
+	}
+	if dials != 1 {
+		t.Fatalf("dials = %d, want 1", dials)
+	}
+}
+
+func TestPublisherKeepsSessionAfterNack(t *testing.T) {
+	t.Parallel()
+
+	ch := newFakeChannel()
+	ch.confirms <- amqp.Confirmation{Ack: false}
+	publisher := testPublisher(ch)
+	publisher.dial = func() (*session, error) {
+		t.Fatal("dial called: a nack must not drop the session")
+		return nil, nil
+	}
+
+	if err := publisher.Publish(context.Background(), testMessage()); !errors.Is(err, ErrPublishNack) {
+		t.Fatalf("Publish() error = %v, want ErrPublishNack", err)
+	}
+	ch.confirms <- amqp.Confirmation{Ack: true}
+	if err := publisher.Publish(context.Background(), testMessage()); err != nil {
+		t.Fatalf("Publish() after nack error = %v", err)
+	}
+}
+
+func TestPublisherReportsDialFailureAndRetries(t *testing.T) {
+	t.Parallel()
+
+	healthy := newFakeChannel()
+	healthy.confirms <- amqp.Confirmation{Ack: true}
+	fail := true
+	publisher := &Publisher{
+		routingKey:   "orders.created",
+		contentType:  "application/json",
+		deliveryMode: 2,
+		mandatory:    true,
+		dial: func() (*session, error) {
+			if fail {
+				return nil, errors.New("broker down")
+			}
+			return &session{connection: fakeConnection{}, channel: healthy, confirms: healthy.confirms, returns: healthy.returns}, nil
+		},
+	}
+
+	if err := publisher.Publish(context.Background(), testMessage()); err == nil || !strings.Contains(err.Error(), "broker down") {
+		t.Fatalf("Publish() error = %v, want broker down", err)
+	}
+	fail = false
+	if err := publisher.Publish(context.Background(), testMessage()); err != nil {
+		t.Fatalf("Publish() after broker recovery error = %v", err)
+	}
+}
+
+type fakeConnection struct{}
+
+func (fakeConnection) Close() error { return nil }
