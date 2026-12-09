@@ -26,8 +26,13 @@ func NewSourceFactory() *SourceFactory {
 }
 
 func NewDefaultSourceFactory() *SourceFactory {
+	return NewSourceFactoryWithMetrics(postgres.NewLogMetrics(nil))
+}
+
+// NewSourceFactoryWithMetrics registers the default sources reporting to metrics.
+func NewSourceFactoryWithMetrics(metrics postgres.Metrics) *SourceFactory {
 	factory := NewSourceFactory()
-	factory.Register("postgres", postgres.BuildSourceFromConfig)
+	factory.Register("postgres", postgres.NewSourceBuilder(metrics))
 	return factory
 }
 
@@ -66,6 +71,15 @@ type PublisherBuilder func(config.PublisherConfig) (outbox.Publisher, error)
 
 type PublisherFactory struct {
 	builders map[string]PublisherBuilder
+	// instrument, when set, wraps every publisher built by BuildRegistry.
+	instrument func(outbox.Channel, outbox.Publisher) outbox.Publisher
+}
+
+// WithInstrumentation wraps every publisher built by BuildRegistry, for example
+// to record metrics. It returns the factory for chaining.
+func (f *PublisherFactory) WithInstrumentation(wrap func(outbox.Channel, outbox.Publisher) outbox.Publisher) *PublisherFactory {
+	f.instrument = wrap
+	return f
 }
 
 func NewPublisherFactory() *PublisherFactory {
@@ -135,6 +149,9 @@ func (f *PublisherFactory) BuildRegistry(channels []config.ChannelConfig) (map[o
 			return nil, fmt.Errorf("build publisher for channel %q: %w", channel, err)
 		}
 
+		if f.instrument != nil {
+			publisher = f.instrument(channel, publisher)
+		}
 		registry[channel] = publisher
 	}
 

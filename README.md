@@ -173,19 +173,31 @@ Dead-lettered rows are kept until you delete them, for example `DELETE FROM outb
 
 #### Metrics and alerting
 
-The forwarder logs `outbox message dead-lettered` at error level for every row. The PostgreSQL source also reports metrics through its `Metrics` interface. By default they are structured `outbox metric` log lines; when embedding the source, set `SourceConfig.Metrics` to an implementation that feeds Prometheus, OpenTelemetry or any other system.
+The forwarder logs `outbox message dead-lettered` at error level for every row. Set `metrics.address` to expose a Prometheus endpoint (`/metrics`) and a liveness probe (`/healthz`); it is disabled when empty:
 
-| Metric | Meaning |
-| --- | --- |
-| `outbox_dead_lettered_total` | Rows dead-lettered by this forwarder (a counter increment per event). |
-| `dead_lettered` | Rows currently in `outbox_dead_letters`, sampled every 15s. Alert when it is above zero. |
-| `oldest_claimable_age_seconds` | Age of the oldest row that could be claimed now, sampled every 15s. Alert when it keeps growing. |
+```yaml
+metrics:
+  address: ":9090"   # or OUTBOX_METRICS__ADDRESS=:9090
+```
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `outbox_dead_letters` | gauge | Rows currently in `outbox_dead_letters`, sampled every 15s. Alert when it is above zero. |
+| `outbox_dead_lettered_total` | counter | Rows dead-lettered by this forwarder. |
+| `outbox_oldest_claimable_age_seconds` | gauge | Age of the oldest row that could be claimed now. Alert when it keeps growing. |
+| `outbox_last_snapshot_timestamp_seconds` | gauge | Unix time of the last statistics snapshot. Alert when it goes stale (database unreachable). |
+| `outbox_publish_attempts_total{channel,result}` | counter | Publish batches per channel, `result` is `success` or `error`. |
+| `outbox_publish_duration_seconds{channel}` | histogram | Time to publish a batch. |
+
+Without `metrics.address` the same values are written as `outbox metric` log lines. When embedding the source, set `SourceConfig.Metrics` to your own implementation.
 
 ### Ordering
 
 Within a single PostgreSQL claim batch, messages are passed to a publisher in ascending `occurred_at`, then `id`, order. This is a deterministic batch order only: the forwarder does not serialize an `AffinityKey` across claim batches or multiple forwarder instances. Two workers can publish same-key messages concurrently, and a later message can therefore arrive first. Systems that require strict per-key delivery order must enforce sequencing or serialization at the destination or in the application.
 
 ## RabbitMQ Publisher
+
+The publisher reconnects by itself: if the connection or channel is lost (broker restart, network drop, channel error) the next publication opens a new one, so the message is retried instead of failing until it is dead-lettered. A broker nack or an unroutable message keeps the current session.
 
 ```yaml
 channels:
