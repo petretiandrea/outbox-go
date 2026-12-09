@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} make SHELL=/bin/sh build-linux
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN addgroup -S outbox && adduser -S -G outbox outbox
 

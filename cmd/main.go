@@ -13,6 +13,7 @@ func main() {
 	}
 
 	command.AddCommand(newRunCommand())
+	command.AddCommand(newDLQCommand())
 	command.AddCommand(newBenchmarkCommand())
 
 	if err := command.Execute(); err != nil {
