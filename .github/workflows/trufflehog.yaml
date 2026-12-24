@@ -20,7 +20,7 @@ jobs:
                   fetch-depth: 0 # IMPORTANT: serve tutta la history
 
             - name: Run TruffleHog
-              uses: trufflesecurity/trufflehog@v3.100.2
+              uses: trufflesecurity/trufflehog@v3.101.0
               with:
                   path: .
                   base: ""
