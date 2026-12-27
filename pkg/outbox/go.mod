@@ -3,7 +3,7 @@ module github.com/petretiandrea/outbox-go/pkg/outbox
 go 1.25.0
 
 require (
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/rabbitmq/amqp091-go v1.17.0
 )
 
